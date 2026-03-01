@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>AhaShine</title>
+  <style>
+    :root {
+      --bg: #0f1720;
+      --card: #162433;
+      --text: #e8f1ea;
+      --muted: #9ab0bd;
+      --accent: #2ec87b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      font-family: "Manrope", "Avenir Next", "Segoe UI", sans-serif;
+      background: radial-gradient(circle at 20% 20%, rgba(46,200,123,0.12), transparent 28%), var(--bg);
+      color: var(--text);
+      padding: 20px;
+    }
+    .card {
+      width: min(560px, 100%);
+      background: var(--card);
+      border: 1px solid rgba(148,163,184,0.25);
+      border-radius: 16px;
+      padding: 20px;
+    }
+    h1 { margin: 0 0 10px; font-size: 24px; }
+    p { margin: 0 0 10px; color: var(--muted); line-height: 1.5; }
+    .status { margin: 14px 0; color: var(--text); }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    input[type="url"] {
+      width: 100%;
+      background: #0f1d2a;
+      color: var(--text);
+      border: 1px solid rgba(148,163,184,0.35);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .btn {
+      display: inline-block;
+      background: linear-gradient(120deg, #2ec87b, #1fb5a1);
+      color: #062316;
+      font-weight: 700;
+      text-decoration: none;
+      border: 0;
+      border-radius: 10px;
+      padding: 10px 14px;
+      cursor: pointer;
+    }
+    @media (max-width: 640px) {
+      .card { padding: 16px; border-radius: 12px; }
+      h1 { font-size: 21px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>AhaShine Booking</h1>
+    <p id="device">Dang nhan dien thiet bi...</p>
+    <p class="status" id="status">Dang khoi dong...</p>
+    <p class="status" id="hint">Neu chua mo duoc, hay double-click file AhaShine_1_Click.command trong cung thu muc.</p>
+    <label for="app-url">Domain online (khong can localhost)</label>
+    <input id="app-url" type="url" placeholder="https://app-cua-ban.com">
+    <div class="row">
+      <button class="btn" id="save-open" type="button">Luu & Mo ngay</button>
+      <button class="btn" id="local-open" type="button">Mo ban local</button>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const statusEl = document.getElementById("status");
+      const deviceEl = document.getElementById("device");
+      const urlInput = document.getElementById("app-url");
+      const saveOpenBtn = document.getElementById("save-open");
+      const localBtn = document.getElementById("local-open");
+      const isMobile = /Android|iPhone|iPad|iPod|Windows Phone|Mobi/i.test(navigator.userAgent || "") ||
+        window.matchMedia("(max-width: 900px)").matches;
+      deviceEl.textContent = isMobile ? "Che do thiet bi: Dien thoai" : "Che do thiet bi: Desktop";
+
+      async function isAlive(base) {
+        try {
+          const res = await fetch(base + "/health", { cache: "no-store" });
+          return res.ok;
+        } catch (_e) {
+          return false;
+        }
+      }
+
+      async function getHealth(base) {
+        try {
+          const res = await fetch(base + "/health", { cache: "no-store" });
+          if (!res.ok) return null;
+          return await res.json();
+        } catch (_e) {
+          return null;
+        }
+      }
+
+      function normalizeBase(input) {
+        const raw = (input || "").trim();
+        if (!raw) return "";
+        try {
+          const u = new URL(raw);
+          return u.origin;
+        } catch (_e) {
+          return "";
+        }
+      }
+
+      async function openOnlineIfConfigured() {
+        const saved = localStorage.getItem("aha_online_url") || "";
+        urlInput.value = saved;
+        const base = normalizeBase(saved);
+        if (!base) return false;
+        statusEl.textContent = "Dang kiem tra domain online...";
+        if (await isAlive(base)) {
+          const health = await getHealth(base);
+          statusEl.textContent = "Da tim thay ban online" + (health?.version ? " (v" + health.version + ")" : "") + ". Dang mo...";
+          location.href = base + "/";
+          return true;
+        }
+        statusEl.textContent = "Domain online chua san sang. Ban co the cap nhat lai URL.";
+        return false;
+      }
+
+      async function boot() {
+        if (location.protocol === "http:" || location.protocol === "https:") {
+          if (location.pathname.endsWith("index.html")) {
+            location.replace(location.pathname.replace(/index\.html$/, ""));
+            return;
+          }
+          if (await isAlive(location.origin)) {
+            const health = await getHealth(location.origin);
+            statusEl.textContent = "Da tim thay backend tren domain hien tai" + (health?.version ? " (v" + health.version + ")" : "") + ". Dang mo...";
+            location.href = location.origin + "/";
+            return;
+          }
+          statusEl.textContent = "Trang dang mo duoc nhung backend chua san sang. Hay deploy backend Python cung domain.";
+          localBtn.onclick = () => { location.href = "http://127.0.0.1:8000"; };
+          return;
+        }
+        if (await openOnlineIfConfigured()) return;
+        const targets = ["http://127.0.0.1:8000", "http://localhost:8000"];
+        for (const base of targets) {
+          if (await isAlive(base)) {
+            const health = await getHealth(base);
+            statusEl.textContent = "Da tim thay he thong" + (health?.version ? " (v" + health.version + ")" : "") + ". Dang mo...";
+            location.href = base;
+            return;
+          }
+        }
+        statusEl.textContent = "Nhap domain online de truy cap truc tiep. Neu chua deploy, bam 'Mo ban local' hoac chay AhaShine_1_Click.command.";
+      }
+
+      saveOpenBtn.addEventListener("click", async () => {
+        const base = normalizeBase(urlInput.value);
+        if (!base) {
+          statusEl.textContent = "URL khong hop le. Vi du: https://app-cua-ban.com";
+          return;
+        }
+        localStorage.setItem("aha_online_url", base);
+        statusEl.textContent = "Dang kiem tra URL...";
+        if (await isAlive(base)) {
+          location.href = base + "/";
+        } else {
+          statusEl.textContent = "Domain nay chua hoat dong backend. Vui long kiem tra deploy.";
+        }
+      });
+      localBtn.addEventListener("click", () => {
+        location.href = "http://127.0.0.1:8000";
+      });
+      boot();
+    })();
+  </script>
+</body>
+</html>
